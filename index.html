@@ -201,26 +201,54 @@
     draw();
   }));
 
-  // --- Econ math ---
-  function utility(x, y) { return Math.pow(x, alpha) * Math.pow(y, 1 - alpha); }
-  function mrs(x, y) { return (alpha * y) / ((1 - alpha) * x); }
+  // --- Econ math (CES utility) ---
+  // U(X,Y) = (α·X^ρ + (1-α)·Y^ρ)^(1/ρ)
+  // σ = 1/(1-ρ) = elasticity of substitution
+  // σ=2 (ρ=0.5) gives meaningful cross-price effects:
+  //   changing Py affects X* and vice versa (income + substitution effects)
+  // (σ=1 / ρ→0 would reduce to Cobb-Douglas where cross effects cancel)
+  const RHO = 0.5;
+  const SIGMA = 1 / (1 - RHO); // = 2
+
+  function utility(x, y) {
+    if (x <= 0 || y <= 0) return 0;
+    return Math.pow(alpha * Math.pow(x, RHO) + (1 - alpha) * Math.pow(y, RHO), 1 / RHO);
+  }
+
+  function mrs(x, y) {
+    // MRS = (α/(1-α)) · (X/Y)^(ρ-1) = (α/(1-α)) · (Y/X)^(1-ρ)
+    if (x <= 0 || y <= 0) return Infinity;
+    return (alpha / (1 - alpha)) * Math.pow(x / y, RHO - 1);
+  }
+
   function optimalBundle() {
-    const x = (alpha * income) / px;
-    const y = ((1 - alpha) * income) / py;
+    // CES demands: X* = α^σ · Px^(-σ) / D · M, Y* = (1-α)^σ · Py^(-σ) / D · M
+    // where D = α^σ · Px^(1-σ) + (1-α)^σ · Py^(1-σ)
+    const aSig = Math.pow(alpha, SIGMA);
+    const bSig = Math.pow(1 - alpha, SIGMA);
+    const pxTerm = Math.pow(px, 1 - SIGMA);
+    const pyTerm = Math.pow(py, 1 - SIGMA);
+    const D = aSig * pxTerm + bSig * pyTerm;
+    const x = (aSig * Math.pow(px, -SIGMA) / D) * income;
+    const y = (bSig * Math.pow(py, -SIGMA) / D) * income;
     return { x, y };
   }
+
   function budgetPoint(t) {
     // t=0 → all Y, t=1 → all X
     const maxX = income / px;
     const maxY = income / py;
     return { x: t * maxX, y: (1 - t) * maxY };
   }
+
   function icY(x, U) {
-    // U = x^a * y^(1-a) → y = (U / x^a)^(1/(1-a))
+    // U^ρ = α·X^ρ + (1-α)·Y^ρ → Y = ((U^ρ - α·X^ρ) / (1-α))^(1/ρ)
     if (x <= 0) return Infinity;
-    const base = U / Math.pow(x, alpha);
-    if (base <= 0) return 0;
-    return Math.pow(base, 1 / (1 - alpha));
+    const uRho = Math.pow(U, RHO);
+    const xRho = alpha * Math.pow(x, RHO);
+    const remainder = uRho - xRho;
+    if (remainder <= 0) return 0;
+    return Math.pow(remainder / (1 - alpha), 1 / RHO);
   }
 
   // --- Coordinate transforms (fixed axis) ---
@@ -684,7 +712,7 @@
     {
       title: 'Step 2: Indifference Curves',
       body: `<p>The <strong style="color:#818cf8">purple curves</strong> are <em>indifference curves</em>. Each one connects all bundles that give you the <em>same</em> level of utility (happiness).</p>
-<p>We use the Cobb-Douglas utility function: <span class="math">U(X, Y) = X<sup>α</sup> · Y<sup>(1−α)</sup></span></p>
+<p>We use the CES (Constant Elasticity of Substitution) utility function: <span class="math">U(X, Y) = (α·X<sup>ρ</sup> + (1−α)·Y<sup>ρ</sup>)<sup>1/ρ</sup></span></p>
 <p>Key properties:</p>
 <ul style="margin:8px 0 0 16px">
   <li>Curves further from the origin = higher utility</li>
@@ -695,7 +723,7 @@
     {
       title: 'Step 3: The Marginal Rate of Substitution',
       body: `<p>The <strong>MRS</strong> is the slope of an indifference curve at any point. It tells you how much Y you would willingly give up to get one more unit of X.</p>
-<p><span class="math">MRS = α · Y / ((1 − α) · X)</span></p>
+<p><span class="math">MRS = (α/(1−α)) · (Y/X)<sup>1−ρ</sup></span></p>
 <p>Notice: as you move right along an IC (more X, less Y), the MRS <em>decreases</em>. This is the principle of <strong>diminishing marginal rate of substitution</strong> — the more X you have, the less Y you're willing to give up for even more X.</p>`
     },
     {
