@@ -152,6 +152,19 @@
   // --- Graph margins ---
   const M_LEFT = 55, M_BOTTOM = 50, M_TOP = 25, M_RIGHT = 25;
 
+  // --- FIXED axis scale ---
+  // A constant axis max ensures:
+  //   - Changing prices only rotates the budget line (axis doesn't rescale)
+  //   - Changing income only shifts the budget line in/out
+  //   - Changing α only reshapes the ICs
+  const AXIS_MAX = 100;
+
+  // --- Fixed IC utility levels ---
+  // For Cobb-Douglas U=X^α·Y^(1-α), U(k,k)=k for any α.
+  // So these levels always cross the 45° line at X=Y=level,
+  // giving well-spaced curves regardless of α.
+  const IC_LEVELS = [5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 75, 90];
+
   // --- State ---
   let px = 2, py = 3, income = 120, alpha = 0.5;
   let dragT = -1; // -1 means show optimal; 0..1 = position along budget line
@@ -210,29 +223,34 @@
     return Math.pow(base, 1 / (1 - alpha));
   }
 
-  // --- Coordinate transforms ---
-  function maxAxis() {
-    const mx = income / px;
-    const my = income / py;
-    return Math.max(mx, my) * 1.35;
-  }
+  // --- Coordinate transforms (fixed axis) ---
   function toCanvas(x, y) {
-    const m = maxAxis();
     const plotW = SIZE - M_LEFT - M_RIGHT;
     const plotH = SIZE - M_TOP - M_BOTTOM;
     return {
-      cx: M_LEFT + (x / m) * plotW,
-      cy: SIZE - M_BOTTOM - (y / m) * plotH
+      cx: M_LEFT + (x / AXIS_MAX) * plotW,
+      cy: SIZE - M_BOTTOM - (y / AXIS_MAX) * plotH
     };
   }
   function fromCanvas(cx, cy) {
-    const m = maxAxis();
     const plotW = SIZE - M_LEFT - M_RIGHT;
     const plotH = SIZE - M_TOP - M_BOTTOM;
     return {
-      x: ((cx - M_LEFT) / plotW) * m,
-      y: ((SIZE - M_BOTTOM - cy) / plotH) * m
+      x: ((cx - M_LEFT) / plotW) * AXIS_MAX,
+      y: ((SIZE - M_BOTTOM - cy) / plotH) * AXIS_MAX
     };
+  }
+
+  // --- Clamp a canvas line segment to the plot area ---
+  function clampToPlot(x1, y1, x2, y2) {
+    // Clip budget line endpoints to axis range [0, AXIS_MAX]
+    // We work in goods-space and clamp
+    const pts = [{x: x1, y: y1}, {x: x2, y: y2}];
+    const clamped = pts.map(p => ({
+      x: Math.max(0, Math.min(AXIS_MAX, p.x)),
+      y: Math.max(0, Math.min(AXIS_MAX, p.y))
+    }));
+    return clamped;
   }
 
   // --- Drawing ---
@@ -240,14 +258,13 @@
     const W = SIZE, H = SIZE;
     ctx.clearRect(0, 0, W, H);
 
-    const ma = maxAxis();
     const plotW = W - M_LEFT - M_RIGHT;
     const plotH = H - M_TOP - M_BOTTOM;
 
     // Grid
     ctx.strokeStyle = '#1a1d2e';
     ctx.lineWidth = 1;
-    const gridCount = 8;
+    const gridCount = 10;
     for (let i = 0; i <= gridCount; i++) {
       const gx = M_LEFT + (i / gridCount) * plotW;
       const gy = H - M_BOTTOM - (i / gridCount) * plotH;
@@ -280,7 +297,7 @@
     ctx.font = '10px system-ui';
     ctx.textAlign = 'center';
     for (let i = 1; i <= gridCount; i++) {
-      const v = (i / gridCount) * ma;
+      const v = (i / gridCount) * AXIS_MAX;
       const gx = M_LEFT + (i / gridCount) * plotW;
       const gy = H - M_BOTTOM - (i / gridCount) * plotH;
       ctx.fillText(v.toFixed(0), gx, H - M_BOTTOM + 16);
@@ -289,36 +306,45 @@
       ctx.textAlign = 'center';
     }
 
-    // --- Indifference curves ---
+    // --- Indifference curves (only depend on α) ---
     const opt = optimalBundle();
     const optU = utility(opt.x, opt.y);
-
-    // Draw several ICs at different utility levels
-    const uLevels = [0.3, 0.5, 0.7, 0.85, 1.0, 1.15, 1.35, 1.6];
     const curBundle = dragT >= 0 ? budgetPoint(dragT) : opt;
     const curU = utility(curBundle.x, curBundle.y);
 
-    // Also draw IC through current point if not optimal
-    const allU = [...uLevels.map(f => f * optU)];
-    if (dragT >= 0 && Math.abs(curU - optU) > 0.01) {
-      allU.push(curU);
-    }
+    // Build list of ICs to draw: fixed levels + optimal IC + current IC
+    const allU = [...IC_LEVELS];
+    // Add optimal and current ICs if not already close to a fixed level
+    const isCloseToFixed = (u) => IC_LEVELS.some(l => Math.abs(l - u) < 1);
+    if (!isCloseToFixed(optU) && optU > 0.5) allU.push(optU);
+    if (dragT >= 0 && !isCloseToFixed(curU) && Math.abs(curU - optU) > 1 && curU > 0.5) allU.push(curU);
     allU.sort((a, b) => a - b);
 
-    for (const U of allU) {
-      const isOpt = Math.abs(U - optU) < 0.01;
-      const isCur = Math.abs(U - curU) < 0.01 && dragT >= 0;
+    // Clip region for curves
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(M_LEFT, M_TOP, plotW, plotH);
+    ctx.clip();
 
-      if (isOpt) {
+    for (const U of allU) {
+      const isOpt = Math.abs(U - optU) < 0.5;
+      const isCur = Math.abs(U - curU) < 0.5 && dragT >= 0;
+
+      if (isOpt && !(isCur && Math.abs(optU - curU) < 1)) {
         ctx.strokeStyle = '#818cf8';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([]);
-      } else if (isCur) {
+      } else if (isCur && !isOpt) {
         ctx.strokeStyle = '#fb923c';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 4]);
+      } else if (isOpt && isCur) {
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([]);
       } else {
-        const ratio = U / (optU * 1.6);
+        const maxLevel = IC_LEVELS[IC_LEVELS.length - 1];
+        const ratio = Math.min(U / maxLevel, 1);
         const r = Math.floor(90 + ratio * 40);
         const g = Math.floor(100 + ratio * 40);
         const b = Math.floor(200 + ratio * 55);
@@ -329,12 +355,11 @@
 
       ctx.beginPath();
       let started = false;
-      for (let px2 = 0.01 * ma; px2 < ma; px2 += ma / 400) {
-        const py2 = icY(px2, U);
-        if (py2 > ma * 2 || py2 < 0) continue;
-        const { cx, cy } = toCanvas(px2, py2);
-        if (cy < M_TOP - 5 || cy > H - M_BOTTOM + 5) continue;
-        if (cx < M_LEFT - 5 || cx > W - M_RIGHT + 5) continue;
+      const step = AXIS_MAX / 500;
+      for (let gx = step; gx < AXIS_MAX * 1.5; gx += step) {
+        const gy = icY(gx, U);
+        if (gy > AXIS_MAX * 1.5 || gy < 0) continue;
+        const { cx, cy } = toCanvas(gx, gy);
         if (!started) { ctx.moveTo(cx, cy); started = true; }
         else ctx.lineTo(cx, cy);
       }
@@ -342,25 +367,48 @@
       ctx.setLineDash([]);
     }
 
-    // --- Budget line ---
-    const blStart = toCanvas(0, income / py);
-    const blEnd = toCanvas(income / px, 0);
+    ctx.restore(); // remove clip
+
+    // --- Budget line (only depends on prices & income) ---
+    const blX0 = 0, blY0 = income / py;          // Y-intercept
+    const blX1 = income / px, blY1 = 0;           // X-intercept
+    // Clamp endpoints to visible axis
+    const clampedStart = { x: Math.max(0, blX0), y: Math.min(AXIS_MAX, blY0) };
+    const clampedEnd = { x: Math.min(AXIS_MAX, blX1), y: Math.max(0, blY1) };
+    // If Y-intercept > AXIS_MAX, find where line enters the visible area
+    let drawStart, drawEnd;
+    if (blY0 > AXIS_MAX) {
+      // Line enters from top: solve Px*X + Py*AXIS_MAX = M → X = (M - Py*AXIS_MAX)/Px
+      const xAtTop = (income - py * AXIS_MAX) / px;
+      drawStart = toCanvas(Math.max(0, xAtTop), AXIS_MAX);
+    } else {
+      drawStart = toCanvas(0, blY0);
+    }
+    if (blX1 > AXIS_MAX) {
+      // Line exits right: solve Px*AXIS_MAX + Py*Y = M → Y = (M - Px*AXIS_MAX)/Py
+      const yAtRight = (income - px * AXIS_MAX) / py;
+      drawEnd = toCanvas(AXIS_MAX, Math.max(0, yAtRight));
+    } else {
+      drawEnd = toCanvas(blX1, 0);
+    }
+
     // Glow
     ctx.strokeStyle = '#fbbf2440';
     ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.moveTo(blStart.cx, blStart.cy); ctx.lineTo(blEnd.cx, blEnd.cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(drawStart.cx, drawStart.cy); ctx.lineTo(drawEnd.cx, drawEnd.cy); ctx.stroke();
     // Line
     ctx.strokeStyle = '#fbbf24';
     ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.moveTo(blStart.cx, blStart.cy); ctx.lineTo(blEnd.cx, blEnd.cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(drawStart.cx, drawStart.cy); ctx.lineTo(drawEnd.cx, drawEnd.cy); ctx.stroke();
 
     // Budget line label
     ctx.fillStyle = '#fbbf24';
     ctx.font = '11px system-ui';
     ctx.textAlign = 'left';
-    const blMid = toCanvas(income / px * 0.5, income / py * 0.5);
+    const blMidX = (blX0 + blX1) / 2, blMidY = (blY0 + blY1) / 2;
+    const blMid = toCanvas(Math.min(blMidX, AXIS_MAX * 0.8), Math.min(blMidY, AXIS_MAX * 0.8));
     ctx.save();
-    const angle = Math.atan2(blEnd.cy - blStart.cy, blEnd.cx - blStart.cx);
+    const angle = Math.atan2(drawEnd.cy - drawStart.cy, drawEnd.cx - drawStart.cx);
     ctx.translate(blMid.cx + 12, blMid.cy - 12);
     ctx.rotate(angle);
     ctx.fillText('Budget Line', 0, 0);
@@ -369,9 +417,7 @@
     // --- Tangent lines at current point (showing MRS and market slope) ---
     if (curBundle.x > 0.1 && curBundle.y > 0.1) {
       const curMRS = mrs(curBundle.x, curBundle.y);
-      const mktRate = px / py;
-      const { cx: pcx, cy: pcy } = toCanvas(curBundle.x, curBundle.y);
-      const tangentLen = ma * 0.25;
+      const tangentLen = AXIS_MAX * 0.2;
 
       // MRS tangent (IC slope)
       const dx1 = tangentLen;
@@ -392,33 +438,35 @@
     }
 
     // --- Optimal point ---
-    const optC = toCanvas(opt.x, opt.y);
-    // Glow
-    ctx.beginPath();
-    ctx.arc(optC.cx, optC.cy, 14, 0, Math.PI * 2);
-    ctx.fillStyle = '#4ade8020';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(optC.cx, optC.cy, 8, 0, Math.PI * 2);
-    ctx.fillStyle = '#4ade8040';
-    ctx.fill();
-    // Dot
-    ctx.beginPath();
-    ctx.arc(optC.cx, optC.cy, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#4ade80';
-    ctx.fill();
-    ctx.strokeStyle = '#0f1117';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    if (opt.x <= AXIS_MAX && opt.y <= AXIS_MAX) {
+      const optC = toCanvas(opt.x, opt.y);
+      // Glow
+      ctx.beginPath();
+      ctx.arc(optC.cx, optC.cy, 14, 0, Math.PI * 2);
+      ctx.fillStyle = '#4ade8020';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(optC.cx, optC.cy, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#4ade8040';
+      ctx.fill();
+      // Dot
+      ctx.beginPath();
+      ctx.arc(optC.cx, optC.cy, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#4ade80';
+      ctx.fill();
+      ctx.strokeStyle = '#0f1117';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
 
-    // Optimal label
-    ctx.fillStyle = '#4ade80';
-    ctx.font = '11px system-ui';
-    ctx.textAlign = 'left';
-    ctx.fillText('Optimal', optC.cx + 12, optC.cy - 8);
-    ctx.fillStyle = '#4ade80a0';
-    ctx.font = '10px system-ui';
-    ctx.fillText(`(${opt.x.toFixed(1)}, ${opt.y.toFixed(1)})`, optC.cx + 12, optC.cy + 6);
+      // Optimal label
+      ctx.fillStyle = '#4ade80';
+      ctx.font = '11px system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText('Optimal', optC.cx + 12, optC.cy - 8);
+      ctx.fillStyle = '#4ade80a0';
+      ctx.font = '10px system-ui';
+      ctx.fillText(`(${opt.x.toFixed(1)}, ${opt.y.toFixed(1)})`, optC.cx + 12, optC.cy + 6);
+    }
 
     // --- Draggable point ---
     if (dragT >= 0) {
@@ -448,14 +496,13 @@
       ctx.setLineDash([]);
     }
 
-    // --- IC label ---
+    // --- IC label on optimal IC ---
     ctx.fillStyle = '#818cf8';
     ctx.font = '11px system-ui';
     ctx.textAlign = 'left';
-    // Label on the optimal IC
-    const labelX = Math.min(opt.x * 1.8, ma * 0.85);
+    const labelX = Math.min(opt.x * 1.8, AXIS_MAX * 0.85);
     const labelY = icY(labelX, optU);
-    if (labelY > 0 && labelY < ma) {
+    if (labelY > 0 && labelY < AXIS_MAX) {
       const lp = toCanvas(labelX, labelY);
       ctx.fillText(`U = ${optU.toFixed(1)}`, lp.cx + 4, lp.cy - 6);
     }
