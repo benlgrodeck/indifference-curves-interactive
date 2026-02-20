@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Consumer Optimization &amp; Indifference Curves</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:#0f1117;color:#e0e0e0;min-height:100vh;display:flex;flex-direction:column}
+  h1{text-align:center;padding:18px 20px 4px;font-size:1.6rem;font-weight:700;background:linear-gradient(90deg,#7b8cff,#c084fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .subtitle{text-align:center;font-size:.85rem;color:#888;padding-bottom:12px}
+  .app{display:flex;flex:1;gap:0;overflow:hidden}
+  .sidebar{width:340px;min-width:300px;background:#161822;border-right:1px solid #252840;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:18px}
+  .canvas-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;position:relative}
+  canvas{background:#0d0f18;border-radius:12px;border:1px solid #252840;cursor:crosshair;max-width:100%;max-height:100%}
+  .panel{background:#1c1f2e;border-radius:10px;padding:16px;border:1px solid #252840}
+  .panel h3{font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;color:#7b8cff;margin-bottom:12px;font-weight:600}
+  .slider-group{margin-bottom:14px}
+  .slider-group:last-child{margin-bottom:0}
+  .slider-label{display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:4px;color:#aaa}
+  .slider-label span:last-child{color:#c084fc;font-weight:600;font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none;width:100%;height:6px;border-radius:3px;background:#252840;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,#7b8cff,#c084fc);cursor:pointer;border:2px solid #0f1117}
+  .info-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #252840;font-size:.82rem}
+  .info-row:last-child{border-bottom:none}
+  .info-row .label{color:#888}
+  .info-row .value{font-weight:600;font-variant-numeric:tabular-nums}
+  .optimal .value{color:#4ade80}
+  .suboptimal .value{color:#fb923c}
+  .status-box{border-radius:8px;padding:12px;font-size:.8rem;line-height:1.5;margin-top:4px}
+  .status-optimal{background:#4ade8015;border:1px solid #4ade8040;color:#86efac}
+  .status-suboptimal{background:#fb923c15;border:1px solid #fb923c40;color:#fdba74}
+  .edu-section{font-size:.78rem;line-height:1.6;color:#999}
+  .edu-section strong{color:#c9c9c9}
+  .edu-section p{margin-bottom:8px}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:.75rem}
+  .legend-item{display:flex;align-items:center;gap:5px}
+  .legend-swatch{width:14px;height:3px;border-radius:2px}
+  .instructions{font-size:.75rem;color:#666;text-align:center;padding:4px 20px 8px;border-top:1px solid #252840;background:#161822}
+  .walkthrough-btn{display:block;width:100%;padding:10px;border:1px solid #7b8cff40;background:#7b8cff15;color:#a5b4fc;border-radius:8px;font-size:.8rem;cursor:pointer;transition:all .2s}
+  .walkthrough-btn:hover{background:#7b8cff30;border-color:#7b8cff80}
+  .walkthrough-overlay{display:none;position:fixed;inset:0;background:#000a;z-index:100;align-items:center;justify-content:center}
+  .walkthrough-overlay.active{display:flex}
+  .walkthrough-card{background:#1c1f2e;border:1px solid #7b8cff60;border-radius:14px;padding:28px 32px;max-width:520px;width:90%;color:#d0d0d0;font-size:.88rem;line-height:1.7}
+  .walkthrough-card h2{color:#a5b4fc;font-size:1.1rem;margin-bottom:12px}
+  .walkthrough-card p{margin-bottom:10px}
+  .walkthrough-card .math{font-family:'Cambria Math','Times New Roman',serif;color:#c084fc;font-style:italic}
+  .wt-nav{display:flex;justify-content:space-between;margin-top:18px}
+  .wt-btn{padding:8px 20px;border-radius:6px;border:1px solid #7b8cff40;background:#7b8cff15;color:#a5b4fc;cursor:pointer;font-size:.82rem}
+  .wt-btn:hover{background:#7b8cff30}
+  .wt-btn.primary{background:#7b8cff;color:#0f1117;border-color:#7b8cff;font-weight:600}
+  .wt-btn.primary:hover{background:#6b7bef}
+  @media(max-width:900px){
+    .app{flex-direction:column}
+    .sidebar{width:100%;min-width:auto;border-right:none;border-bottom:1px solid #252840;max-height:45vh;overflow-y:auto}
+  }
+</style>
+</head>
+<body>
+<h1>Consumer Optimization &amp; Indifference Curves</h1>
+<p class="subtitle">Drag the consumer along the budget line to explore why MRS = Price Ratio at the optimum</p>
+<div class="app">
+  <div class="sidebar">
+    <div class="panel">
+      <h3>Market Parameters</h3>
+      <div class="slider-group">
+        <div class="slider-label"><span>Price of X (P<sub>x</sub>)</span><span id="px-val">2.00</span></div>
+        <input type="range" id="px" min="0.5" max="10" step="0.25" value="2">
+      </div>
+      <div class="slider-group">
+        <div class="slider-label"><span>Price of Y (P<sub>y</sub>)</span><span id="py-val">3.00</span></div>
+        <input type="range" id="py" min="0.5" max="10" step="0.25" value="3">
+      </div>
+      <div class="slider-group">
+        <div class="slider-label"><span>Income (M)</span><span id="m-val">120</span></div>
+        <input type="range" id="m" min="20" max="300" step="5" value="120">
+      </div>
+      <div class="slider-group">
+        <div class="slider-label"><span>Preference weight (α)</span><span id="a-val">0.50</span></div>
+        <input type="range" id="a" min="0.1" max="0.9" step="0.05" value="0.5">
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Current Point Analysis</h3>
+      <div class="info-row"><span class="label">Good X</span><span class="value" id="cur-x">—</span></div>
+      <div class="info-row"><span class="label">Good Y</span><span class="value" id="cur-y">—</span></div>
+      <div class="info-row" id="mrs-row"><span class="label">MRS (slope of IC)</span><span class="value" id="cur-mrs">—</span></div>
+      <div class="info-row" id="mkt-row"><span class="label">P<sub>x</sub>/P<sub>y</sub> (slope of BL)</span><span class="value" id="cur-mkt">—</span></div>
+      <div class="info-row"><span class="label">Utility (current)</span><span class="value" id="cur-u">—</span></div>
+      <div class="info-row optimal"><span class="label">Utility (optimal)</span><span class="value" id="opt-u">—</span></div>
+      <div id="status" class="status-box status-optimal"></div>
+    </div>
+    <div class="panel">
+      <h3>Legend</h3>
+      <div class="legend">
+        <div class="legend-item"><span class="legend-swatch" style="background:#fbbf24"></span> Budget Line</div>
+        <div class="legend-item"><span class="legend-swatch" style="background:#818cf8"></span> Indifference Curves</div>
+        <div class="legend-item"><span class="legend-swatch" style="background:#4ade80;width:10px;height:10px;border-radius:50%"></span> Optimal Bundle</div>
+        <div class="legend-item"><span class="legend-swatch" style="background:#fb923c;width:10px;height:10px;border-radius:50%"></span> Your Bundle</div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>What's happening?</h3>
+      <div class="edu-section">
+        <p><strong>Indifference curves</strong> connect all bundles of X and Y that give the same utility. Curves further from the origin = higher utility.</p>
+        <p><strong>The MRS</strong> (Marginal Rate of Substitution) is the slope of an indifference curve — how much Y you'd give up for one more X while staying equally happy.</p>
+        <p><strong>The budget line</strong> shows all bundles you can afford. Its slope is −P<sub>x</sub>/P<sub>y</sub>.</p>
+        <p><strong>Optimization:</strong> The best affordable bundle is where the IC is <em>tangent</em> to the budget line — meaning <strong>MRS = P<sub>x</sub>/P<sub>y</sub></strong>. At any other point, you can do better by trading along the budget line.</p>
+      </div>
+    </div>
+    <button class="walkthrough-btn" id="wt-btn">Guided Walkthrough</button>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="graph" width="700" height="700"></canvas>
+  </div>
+</div>
+<div class="instructions">Click &amp; drag the orange dot along the budget line · Adjust sliders to change market conditions</div>
+
+<!-- Walkthrough overlay -->
+<div class="walkthrough-overlay" id="wt-overlay">
+  <div class="walkthrough-card">
+    <h2 id="wt-title"></h2>
+    <div id="wt-body"></div>
+    <div class="wt-nav">
+      <button class="wt-btn" id="wt-prev">← Back</button>
+      <span id="wt-step" style="color:#666;font-size:.8rem;align-self:center">1 / 5</span>
+      <button class="wt-btn primary" id="wt-next">Next →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // --- Canvas setup ---
+  const canvas = document.getElementById('graph');
+  const ctx = canvas.getContext('2d');
+  const DPR = window.devicePixelRatio || 1;
+
+  function sizeCanvas() {
+    const wrap = canvas.parentElement;
+    const s = Math.min(wrap.clientWidth - 32, wrap.clientHeight - 32, 700);
+    canvas.style.width = s + 'px';
+    canvas.style.height = s + 'px';
+    canvas.width = s * DPR;
+    canvas.height = s * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    return s;
+  }
+  let SIZE = sizeCanvas();
+  window.addEventListener('resize', () => { SIZE = sizeCanvas(); draw(); });
+
+  // --- Graph margins ---
+  const M_LEFT = 55, M_BOTTOM = 50, M_TOP = 25, M_RIGHT = 25;
+
+  // --- State ---
+  let px = 2, py = 3, income = 120, alpha = 0.5;
+  let dragT = -1; // -1 means show optimal; 0..1 = position along budget line
+  let dragging = false;
+
+  // --- Sliders ---
+  const sliders = {
+    px: document.getElementById('px'),
+    py: document.getElementById('py'),
+    m: document.getElementById('m'),
+    a: document.getElementById('a')
+  };
+  const vals = {
+    px: document.getElementById('px-val'),
+    py: document.getElementById('py-val'),
+    m: document.getElementById('m-val'),
+    a: document.getElementById('a-val')
+  };
+
+  function readSliders() {
+    px = +sliders.px.value;
+    py = +sliders.py.value;
+    income = +sliders.m.value;
+    alpha = +sliders.a.value;
+    vals.px.textContent = px.toFixed(2);
+    vals.py.textContent = py.toFixed(2);
+    vals.m.textContent = income;
+    vals.a.textContent = alpha.toFixed(2);
+  }
+
+  Object.values(sliders).forEach(s => s.addEventListener('input', () => {
+    readSliders();
+    dragT = -1;
+    draw();
+  }));
+
+  // --- Econ math ---
+  function utility(x, y) { return Math.pow(x, alpha) * Math.pow(y, 1 - alpha); }
+  function mrs(x, y) { return (alpha * y) / ((1 - alpha) * x); }
+  function optimalBundle() {
+    const x = (alpha * income) / px;
+    const y = ((1 - alpha) * income) / py;
+    return { x, y };
+  }
+  function budgetPoint(t) {
+    // t=0 → all Y, t=1 → all X
+    const maxX = income / px;
+    const maxY = income / py;
+    return { x: t * maxX, y: (1 - t) * maxY };
+  }
+  function icY(x, U) {
+    // U = x^a * y^(1-a) → y = (U / x^a)^(1/(1-a))
+    if (x <= 0) return Infinity;
+    const base = U / Math.pow(x, alpha);
+    if (base <= 0) return 0;
+    return Math.pow(base, 1 / (1 - alpha));
+  }
+
+  // --- Coordinate transforms ---
+  function maxAxis() {
+    const mx = income / px;
+    const my = income / py;
+    return Math.max(mx, my) * 1.35;
+  }
+  function toCanvas(x, y) {
+    const m = maxAxis();
+    const plotW = SIZE - M_LEFT - M_RIGHT;
+    const plotH = SIZE - M_TOP - M_BOTTOM;
+    return {
+      cx: M_LEFT + (x / m) * plotW,
+      cy: SIZE - M_BOTTOM - (y / m) * plotH
+    };
+  }
+  function fromCanvas(cx, cy) {
+    const m = maxAxis();
+    const plotW = SIZE - M_LEFT - M_RIGHT;
+    const plotH = SIZE - M_TOP - M_BOTTOM;
+    return {
+      x: ((cx - M_LEFT) / plotW) * m,
+      y: ((SIZE - M_BOTTOM - cy) / plotH) * m
+    };
+  }
+
+  // --- Drawing ---
+  function draw() {
+    const W = SIZE, H = SIZE;
+    ctx.clearRect(0, 0, W, H);
+
+    const ma = maxAxis();
+    const plotW = W - M_LEFT - M_RIGHT;
+    const plotH = H - M_TOP - M_BOTTOM;
+
+    // Grid
+    ctx.strokeStyle = '#1a1d2e';
+    ctx.lineWidth = 1;
+    const gridCount = 8;
+    for (let i = 0; i <= gridCount; i++) {
+      const gx = M_LEFT + (i / gridCount) * plotW;
+      const gy = H - M_BOTTOM - (i / gridCount) * plotH;
+      ctx.beginPath(); ctx.moveTo(gx, M_TOP); ctx.lineTo(gx, H - M_BOTTOM); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(M_LEFT, gy); ctx.lineTo(W - M_RIGHT, gy); ctx.stroke();
+    }
+
+    // Axes
+    ctx.strokeStyle = '#3a3d55';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(M_LEFT, M_TOP);
+    ctx.lineTo(M_LEFT, H - M_BOTTOM);
+    ctx.lineTo(W - M_RIGHT, H - M_BOTTOM);
+    ctx.stroke();
+
+    // Axis labels
+    ctx.fillStyle = '#888';
+    ctx.font = '12px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('Good X', W / 2, H - 8);
+    ctx.save();
+    ctx.translate(14, H / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Good Y', 0, 0);
+    ctx.restore();
+
+    // Tick labels
+    ctx.fillStyle = '#555';
+    ctx.font = '10px system-ui';
+    ctx.textAlign = 'center';
+    for (let i = 1; i <= gridCount; i++) {
+      const v = (i / gridCount) * ma;
+      const gx = M_LEFT + (i / gridCount) * plotW;
+      const gy = H - M_BOTTOM - (i / gridCount) * plotH;
+      ctx.fillText(v.toFixed(0), gx, H - M_BOTTOM + 16);
+      ctx.textAlign = 'right';
+      ctx.fillText(v.toFixed(0), M_LEFT - 8, gy + 4);
+      ctx.textAlign = 'center';
+    }
+
+    // --- Indifference curves ---
+    const opt = optimalBundle();
+    const optU = utility(opt.x, opt.y);
+
+    // Draw several ICs at different utility levels
+    const uLevels = [0.3, 0.5, 0.7, 0.85, 1.0, 1.15, 1.35, 1.6];
+    const curBundle = dragT >= 0 ? budgetPoint(dragT) : opt;
+    const curU = utility(curBundle.x, curBundle.y);
+
+    // Also draw IC through current point if not optimal
+    const allU = [...uLevels.map(f => f * optU)];
+    if (dragT >= 0 && Math.abs(curU - optU) > 0.01) {
+      allU.push(curU);
+    }
+    allU.sort((a, b) => a - b);
+
+    for (const U of allU) {
+      const isOpt = Math.abs(U - optU) < 0.01;
+      const isCur = Math.abs(U - curU) < 0.01 && dragT >= 0;
+
+      if (isOpt) {
+        ctx.strokeStyle = '#818cf8';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([]);
+      } else if (isCur) {
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+      } else {
+        const ratio = U / (optU * 1.6);
+        const r = Math.floor(90 + ratio * 40);
+        const g = Math.floor(100 + ratio * 40);
+        const b = Math.floor(200 + ratio * 55);
+        ctx.strokeStyle = `rgba(${r},${g},${b},0.35)`;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([]);
+      }
+
+      ctx.beginPath();
+      let started = false;
+      for (let px2 = 0.01 * ma; px2 < ma; px2 += ma / 400) {
+        const py2 = icY(px2, U);
+        if (py2 > ma * 2 || py2 < 0) continue;
+        const { cx, cy } = toCanvas(px2, py2);
+        if (cy < M_TOP - 5 || cy > H - M_BOTTOM + 5) continue;
+        if (cx < M_LEFT - 5 || cx > W - M_RIGHT + 5) continue;
+        if (!started) { ctx.moveTo(cx, cy); started = true; }
+        else ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // --- Budget line ---
+    const blStart = toCanvas(0, income / py);
+    const blEnd = toCanvas(income / px, 0);
+    // Glow
+    ctx.strokeStyle = '#fbbf2440';
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(blStart.cx, blStart.cy); ctx.lineTo(blEnd.cx, blEnd.cy); ctx.stroke();
+    // Line
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(blStart.cx, blStart.cy); ctx.lineTo(blEnd.cx, blEnd.cy); ctx.stroke();
+
+    // Budget line label
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '11px system-ui';
+    ctx.textAlign = 'left';
+    const blMid = toCanvas(income / px * 0.5, income / py * 0.5);
+    ctx.save();
+    const angle = Math.atan2(blEnd.cy - blStart.cy, blEnd.cx - blStart.cx);
+    ctx.translate(blMid.cx + 12, blMid.cy - 12);
+    ctx.rotate(angle);
+    ctx.fillText('Budget Line', 0, 0);
+    ctx.restore();
+
+    // --- Tangent lines at current point (showing MRS and market slope) ---
+    if (curBundle.x > 0.1 && curBundle.y > 0.1) {
+      const curMRS = mrs(curBundle.x, curBundle.y);
+      const mktRate = px / py;
+      const { cx: pcx, cy: pcy } = toCanvas(curBundle.x, curBundle.y);
+      const tangentLen = ma * 0.25;
+
+      // MRS tangent (IC slope)
+      const dx1 = tangentLen;
+      const dy1 = curMRS * tangentLen;
+      const t1a = toCanvas(curBundle.x - dx1, curBundle.y + dy1);
+      const t1b = toCanvas(curBundle.x + dx1, curBundle.y - dy1);
+      ctx.strokeStyle = '#c084fc80';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(t1a.cx, t1a.cy); ctx.lineTo(t1b.cx, t1b.cy); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Label MRS slope
+      ctx.fillStyle = '#c084fc';
+      ctx.font = '11px system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText(`MRS = ${curMRS.toFixed(2)}`, t1b.cx + 6, t1b.cy - 4);
+    }
+
+    // --- Optimal point ---
+    const optC = toCanvas(opt.x, opt.y);
+    // Glow
+    ctx.beginPath();
+    ctx.arc(optC.cx, optC.cy, 14, 0, Math.PI * 2);
+    ctx.fillStyle = '#4ade8020';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(optC.cx, optC.cy, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#4ade8040';
+    ctx.fill();
+    // Dot
+    ctx.beginPath();
+    ctx.arc(optC.cx, optC.cy, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#4ade80';
+    ctx.fill();
+    ctx.strokeStyle = '#0f1117';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Optimal label
+    ctx.fillStyle = '#4ade80';
+    ctx.font = '11px system-ui';
+    ctx.textAlign = 'left';
+    ctx.fillText('Optimal', optC.cx + 12, optC.cy - 8);
+    ctx.fillStyle = '#4ade80a0';
+    ctx.font = '10px system-ui';
+    ctx.fillText(`(${opt.x.toFixed(1)}, ${opt.y.toFixed(1)})`, optC.cx + 12, optC.cy + 6);
+
+    // --- Draggable point ---
+    if (dragT >= 0) {
+      const dp = toCanvas(curBundle.x, curBundle.y);
+      // Glow
+      ctx.beginPath();
+      ctx.arc(dp.cx, dp.cy, 14, 0, Math.PI * 2);
+      ctx.fillStyle = '#fb923c20';
+      ctx.fill();
+      // Dot
+      ctx.beginPath();
+      ctx.arc(dp.cx, dp.cy, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#fb923c';
+      ctx.fill();
+      ctx.strokeStyle = '#0f1117';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Dashed lines to axes
+      ctx.strokeStyle = '#fb923c30';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      const xAxis = toCanvas(curBundle.x, 0);
+      const yAxis = toCanvas(0, curBundle.y);
+      ctx.beginPath(); ctx.moveTo(dp.cx, dp.cy); ctx.lineTo(dp.cx, xAxis.cy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(dp.cx, dp.cy); ctx.lineTo(yAxis.cx, dp.cy); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // --- IC label ---
+    ctx.fillStyle = '#818cf8';
+    ctx.font = '11px system-ui';
+    ctx.textAlign = 'left';
+    // Label on the optimal IC
+    const labelX = Math.min(opt.x * 1.8, ma * 0.85);
+    const labelY = icY(labelX, optU);
+    if (labelY > 0 && labelY < ma) {
+      const lp = toCanvas(labelX, labelY);
+      ctx.fillText(`U = ${optU.toFixed(1)}`, lp.cx + 4, lp.cy - 6);
+    }
+
+    // --- Update info panel ---
+    updateInfo(curBundle, opt);
+  }
+
+  function updateInfo(cur, opt) {
+    const curU = utility(cur.x, cur.y);
+    const optU = utility(opt.x, opt.y);
+    const curMRS = cur.x > 0.01 ? mrs(cur.x, cur.y) : Infinity;
+    const mktRate = px / py;
+
+    document.getElementById('cur-x').textContent = cur.x.toFixed(2);
+    document.getElementById('cur-y').textContent = cur.y.toFixed(2);
+    document.getElementById('cur-mrs').textContent = curMRS < 999 ? curMRS.toFixed(3) : '∞';
+    document.getElementById('cur-mkt').textContent = mktRate.toFixed(3);
+    document.getElementById('cur-u').textContent = curU.toFixed(2);
+    document.getElementById('opt-u').textContent = optU.toFixed(2);
+
+    const mrsRow = document.getElementById('mrs-row');
+    const mktRow = document.getElementById('mkt-row');
+    const status = document.getElementById('status');
+
+    const isOpt = Math.abs(curMRS - mktRate) < mktRate * 0.05;
+
+    if (isOpt) {
+      mrsRow.className = 'info-row optimal';
+      mktRow.className = 'info-row optimal';
+      status.className = 'status-box status-optimal';
+      status.innerHTML = '<strong>At the optimum!</strong> MRS = P<sub>x</sub>/P<sub>y</sub>. The indifference curve is tangent to the budget line — you can\'t reach a higher IC while staying on the budget line.';
+    } else if (curMRS > mktRate) {
+      mrsRow.className = 'info-row suboptimal';
+      mktRow.className = 'info-row suboptimal';
+      status.className = 'status-box status-suboptimal';
+      status.innerHTML = '<strong>MRS > P<sub>x</sub>/P<sub>y</sub></strong> — You value X more than the market does. Buy <strong>more X</strong> and less Y to reach a higher indifference curve. Utility lost: ' + (optU - curU).toFixed(2);
+    } else {
+      mrsRow.className = 'info-row suboptimal';
+      mktRow.className = 'info-row suboptimal';
+      status.className = 'status-box status-suboptimal';
+      status.innerHTML = '<strong>MRS < P<sub>x</sub>/P<sub>y</sub></strong> — You value Y more than the market does. Buy <strong>more Y</strong> and less X to reach a higher indifference curve. Utility lost: ' + (optU - curU).toFixed(2);
+    }
+  }
+
+  // --- Dragging ---
+  function getCanvasPos(e) {
+    const r = canvas.getBoundingClientRect();
+    const touch = e.touches ? e.touches[0] : e;
+    return {
+      cx: touch.clientX - r.left,
+      cy: touch.clientY - r.top
+    };
+  }
+
+  function snapToBudget(cx, cy) {
+    const { x, y } = fromCanvas(cx, cy);
+    const maxX = income / px;
+    // Project onto budget line: find t where point (t*maxX, (1-t)*maxY) is closest
+    const maxY = income / py;
+    // Budget line from (0,maxY) to (maxX,0), parameterized by t
+    // Closest t = dot product projection
+    let t = x / maxX; // simple projection along x
+    t = Math.max(0.01, Math.min(0.99, t));
+    return t;
+  }
+
+  function isNearPoint(cx, cy) {
+    const cur = dragT >= 0 ? budgetPoint(dragT) : optimalBundle();
+    const pc = toCanvas(cur.x, cur.y);
+    const dx = cx - pc.cx, dy = cy - pc.cy;
+    return dx * dx + dy * dy < 400; // 20px radius
+  }
+
+  canvas.addEventListener('mousedown', e => {
+    const { cx, cy } = getCanvasPos(e);
+    // Check if near current point or near budget line
+    if (dragT < 0) {
+      // First click: place the draggable dot
+      const t = snapToBudget(cx, cy);
+      const bp = budgetPoint(t);
+      const bpc = toCanvas(bp.x, bp.y);
+      const dx = cx - bpc.cx, dy = cy - bpc.cy;
+      if (Math.sqrt(dx * dx + dy * dy) < 30) {
+        dragT = t;
+        dragging = true;
+        draw();
+        return;
+      }
+      // Check if clicking near the budget line itself
+      const maxX = income / px;
+      const maxY = income / py;
+      const blStart = toCanvas(0, maxY);
+      const blEnd = toCanvas(maxX, 0);
+      const dist = distToSegment(cx, cy, blStart.cx, blStart.cy, blEnd.cx, blEnd.cy);
+      if (dist < 15) {
+        dragT = snapToBudget(cx, cy);
+        dragging = true;
+        draw();
+      }
+    } else {
+      if (isNearPoint(cx, cy)) {
+        dragging = true;
+      } else {
+        // Check if clicking on budget line
+        const maxX = income / px;
+        const maxY = income / py;
+        const blStart = toCanvas(0, maxY);
+        const blEnd = toCanvas(maxX, 0);
+        const dist = distToSegment(cx, cy, blStart.cx, blStart.cy, blEnd.cx, blEnd.cy);
+        if (dist < 15) {
+          dragT = snapToBudget(cx, cy);
+          dragging = true;
+          draw();
+        }
+      }
+    }
+  });
+
+  canvas.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const { cx, cy } = getCanvasPos(e);
+    dragT = snapToBudget(cx, cy);
+    draw();
+  });
+
+  canvas.addEventListener('mouseup', () => { dragging = false; });
+  canvas.addEventListener('mouseleave', () => { dragging = false; });
+
+  // Touch events
+  canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const { cx, cy } = getCanvasPos(e);
+    const maxX = income / px;
+    const maxY = income / py;
+    const blStart = toCanvas(0, maxY);
+    const blEnd = toCanvas(maxX, 0);
+    const dist = distToSegment(cx, cy, blStart.cx, blStart.cy, blEnd.cx, blEnd.cy);
+    if (dist < 30 || isNearPoint(cx, cy)) {
+      dragT = snapToBudget(cx, cy);
+      dragging = true;
+      draw();
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!dragging) return;
+    const { cx, cy } = getCanvasPos(e);
+    dragT = snapToBudget(cx, cy);
+    draw();
+  }, { passive: false });
+  canvas.addEventListener('touchend', () => { dragging = false; });
+
+  // Double-click to reset to optimal
+  canvas.addEventListener('dblclick', () => {
+    dragT = -1;
+    draw();
+  });
+
+  function distToSegment(px2, py2, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    let t = ((px2 - x1) * dx + (py2 - y1) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const projX = x1 + t * dx, projY = y1 + t * dy;
+    const d = Math.sqrt((px2 - projX) ** 2 + (py2 - projY) ** 2);
+    return d;
+  }
+
+  // --- Walkthrough ---
+  const steps = [
+    {
+      title: 'Step 1: The Budget Line',
+      body: `<p>The <strong style="color:#fbbf24">gold line</strong> is your <em>budget constraint</em>. It shows every combination of Good X and Good Y you can afford given your income and prices.</p>
+<p>Its equation is: <span class="math">P<sub>x</sub> · X + P<sub>y</sub> · Y = M</span></p>
+<p>The slope is <span class="math">−P<sub>x</sub> / P<sub>y</sub></span> — the <strong>Market Rate of Substitution</strong>. This is the rate at which the <em>market</em> lets you trade X for Y.</p>
+<p>Try adjusting the price and income sliders to see how the budget line shifts!</p>`
+    },
+    {
+      title: 'Step 2: Indifference Curves',
+      body: `<p>The <strong style="color:#818cf8">purple curves</strong> are <em>indifference curves</em>. Each one connects all bundles that give you the <em>same</em> level of utility (happiness).</p>
+<p>We use the Cobb-Douglas utility function: <span class="math">U(X, Y) = X<sup>α</sup> · Y<sup>(1−α)</sup></span></p>
+<p>Key properties:</p>
+<ul style="margin:8px 0 0 16px">
+  <li>Curves further from the origin = higher utility</li>
+  <li>Curves never cross each other</li>
+  <li>They are convex (bowed inward) — reflecting diminishing marginal utility</li>
+</ul>`
+    },
+    {
+      title: 'Step 3: The Marginal Rate of Substitution',
+      body: `<p>The <strong>MRS</strong> is the slope of an indifference curve at any point. It tells you how much Y you would willingly give up to get one more unit of X.</p>
+<p><span class="math">MRS = α · Y / ((1 − α) · X)</span></p>
+<p>Notice: as you move right along an IC (more X, less Y), the MRS <em>decreases</em>. This is the principle of <strong>diminishing marginal rate of substitution</strong> — the more X you have, the less Y you're willing to give up for even more X.</p>`
+    },
+    {
+      title: 'Step 4: Why MRS = Pₓ/Pᵧ at the Optimum',
+      body: `<p>The consumer's goal is to reach the <strong>highest possible indifference curve</strong> while staying on the budget line.</p>
+<p>This happens at the <strong style="color:#4ade80">tangency point</strong> — where the IC just touches the budget line.</p>
+<p>At tangency, the slopes are equal: <span class="math">MRS = P<sub>x</sub> / P<sub>y</sub></span></p>
+<p><strong>Intuition:</strong></p>
+<ul style="margin:8px 0 0 16px">
+  <li>If MRS > P<sub>x</sub>/P<sub>y</sub>: you value X more than the market charges → buy more X → utility increases</li>
+  <li>If MRS < P<sub>x</sub>/P<sub>y</sub>: you value Y more → buy more Y → utility increases</li>
+  <li>Only when MRS = P<sub>x</sub>/P<sub>y</sub> is there no beneficial trade left</li>
+</ul>`
+    },
+    {
+      title: 'Step 5: Try It Yourself!',
+      body: `<p>Now interact with the graph:</p>
+<ol style="margin:8px 0 0 16px;line-height:2">
+  <li><strong>Click on the budget line</strong> to place your bundle (orange dot)</li>
+  <li><strong>Drag it</strong> along the budget line and watch the MRS change</li>
+  <li>Notice the <span style="color:#fb923c">dashed orange IC</span> through your point is always below the <span style="color:#818cf8">optimal IC</span> — unless you're at the optimum!</li>
+  <li>The info panel tells you whether to buy more X or more Y</li>
+  <li><strong>Double-click</strong> to snap back to the optimal point</li>
+</ol>
+<p style="margin-top:12px"><strong>Challenge:</strong> Can you change α so that the consumer buys mostly Good X? What about changing prices?</p>`
+    }
+  ];
+
+  let wtStep = 0;
+  const wtOverlay = document.getElementById('wt-overlay');
+  const wtTitle = document.getElementById('wt-title');
+  const wtBody = document.getElementById('wt-body');
+  const wtStepLabel = document.getElementById('wt-step');
+  const wtPrev = document.getElementById('wt-prev');
+  const wtNext = document.getElementById('wt-next');
+
+  function showWT() {
+    wtTitle.textContent = steps[wtStep].title;
+    wtBody.innerHTML = steps[wtStep].body;
+    wtStepLabel.textContent = `${wtStep + 1} / ${steps.length}`;
+    wtPrev.style.visibility = wtStep === 0 ? 'hidden' : 'visible';
+    wtNext.textContent = wtStep === steps.length - 1 ? 'Close ✓' : 'Next →';
+  }
+
+  document.getElementById('wt-btn').addEventListener('click', () => {
+    wtStep = 0;
+    showWT();
+    wtOverlay.classList.add('active');
+  });
+  wtOverlay.addEventListener('click', e => {
+    if (e.target === wtOverlay) wtOverlay.classList.remove('active');
+  });
+  wtPrev.addEventListener('click', () => { if (wtStep > 0) { wtStep--; showWT(); } });
+  wtNext.addEventListener('click', () => {
+    if (wtStep < steps.length - 1) { wtStep++; showWT(); }
+    else wtOverlay.classList.remove('active');
+  });
+
+  // --- Init ---
+  readSliders();
+  draw();
+})();
+</script>
+</body>
+</html>
